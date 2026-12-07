@@ -1,5 +1,7 @@
 //! `DownloadItem` — one download, as persisted in `downloads.json`.
 
+use std::time::Instant;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -56,6 +58,8 @@ pub struct DownloadItem {
     pub merge_progress_percentage: f64,
     pub created_at: DateTimeOffset,
     pub completed_at: Option<DateTimeOffset>,
+    /// Time spent actively downloading, summed across runs; pauses don't count.
+    pub download_time: TimeSpan,
     #[serde(rename = "FullPath")]
     pub derived_full_path: String,
     pub stream: Option<StreamSource>,
@@ -107,6 +111,7 @@ impl Default for DownloadItem {
             merge_progress_percentage: 0.0,
             created_at: DateTimeOffset::now(),
             completed_at: None,
+            download_time: TimeSpan::ZERO,
             derived_full_path: String::new(),
             stream: None,
             derived_audio_full_path: None,
@@ -123,6 +128,19 @@ impl Default for DownloadItem {
 }
 
 impl DownloadItem {
+    /// Sets the status and runs the [`Self::download_time`] clock: it starts when
+    /// a service becomes active and banks the elapsed time when it stops, so a
+    /// pause (or a failure) never counts. `active_since` is the service's clock.
+    pub fn set_status_timed(&mut self, status: DownloadStatus, active_since: &mut Option<Instant>) {
+        match (status.is_active(), active_since.take()) {
+            (true, None) => *active_since = Some(Instant::now()),
+            (true, running) => *active_since = running,
+            (false, Some(since)) => self.download_time = self.download_time + TimeSpan::from_duration(since.elapsed()),
+            (false, None) => {}
+        }
+        self.status = status;
+    }
+
     /// `Path.Combine(SaveFolder, FileName)`.
     pub fn full_path(&self) -> String {
         join_path(&self.save_folder, &self.file_name)
@@ -199,4 +217,26 @@ pub fn join_path(folder: &str, name: &str) -> String {
         return folder.to_string();
     }
     std::path::Path::new(folder).join(name).to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod download_time_tests {
+    use super::*;
+
+    #[test]
+    fn download_time_counts_only_active_spans() {
+        let mut item = DownloadItem::default();
+        let mut clock = None;
+        item.set_status_timed(DownloadStatus::Connecting, &mut clock);
+        let started = clock.unwrap();
+        item.set_status_timed(DownloadStatus::Downloading, &mut clock);
+        assert_eq!(clock, Some(started), "active to active keeps the clock running");
+        clock = Some(Instant::now() - std::time::Duration::from_secs(5));
+        item.set_status_timed(DownloadStatus::Paused, &mut clock);
+        assert!(clock.is_none());
+        let banked = item.download_time;
+        assert!(banked.total_seconds() >= 5.0);
+        item.set_status_timed(DownloadStatus::Failed, &mut clock);
+        assert_eq!(item.download_time, banked, "paused time is not counted");
+    }
 }

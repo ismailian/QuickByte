@@ -86,6 +86,8 @@ pub struct DownloadService {
     lifecycle: tokio::sync::Mutex<()>,
     cts: Mutex<Option<CancellationToken>>,
     last_file_info: Mutex<Option<RemoteFileInfo>>,
+    /// When the current active stretch began; feeds `DownloadItem::download_time`.
+    active_since: Mutex<Option<std::time::Instant>>,
     hub: EventHub<DownloadEvent>,
 }
 
@@ -114,6 +116,7 @@ impl DownloadService {
             lifecycle: tokio::sync::Mutex::new(()),
             cts: Mutex::new(None),
             last_file_info: Mutex::new(None),
+            active_since: Mutex::new(None),
             hub: EventHub::default(),
         });
 
@@ -458,7 +461,7 @@ impl DownloadService {
     fn set_status(&self, new_status: DownloadStatus, error_message: Option<String>) {
         let (old, snapshot) = self.with_item(|item| {
             let old = item.status;
-            item.status = new_status;
+            item.set_status_timed(new_status, &mut self.active_since.lock());
             item.error_message = error_message.clone();
             (old, item.clone())
         });

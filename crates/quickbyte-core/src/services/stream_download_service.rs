@@ -174,6 +174,8 @@ pub struct StreamDownloadService {
     keys: Mutex<HashMap<String, Arc<tokio::sync::OnceCell<[u8; AES_KEY_BYTES]>>>>,
     report_lock: Mutex<()>,
     cts: Mutex<Option<CancellationToken>>,
+    /// When the current active stretch began; feeds `DownloadItem::download_time`.
+    active_since: Mutex<Option<std::time::Instant>>,
 
     // One run's accounting, reset at the start of each download phase.
     workers: Mutex<Arc<Vec<Arc<PieceWorker>>>>,
@@ -211,6 +213,7 @@ impl StreamDownloadService {
             keys: Mutex::new(HashMap::new()),
             report_lock: Mutex::new(()),
             cts: Mutex::new(None),
+            active_since: Mutex::new(None),
             workers: Mutex::new(Arc::new(Vec::new())),
             completed_bytes: AtomicI64::new(0),
             completed_media_bytes: AtomicI64::new(0),
@@ -818,7 +821,7 @@ impl StreamDownloadService {
     fn set_status(&self, new_status: DownloadStatus, error_message: Option<String>) {
         let (old, snapshot) = self.with_item(|item| {
             let old = item.status;
-            item.status = new_status;
+            item.set_status_timed(new_status, &mut self.active_since.lock());
             item.error_message = error_message.clone();
             (old, item.clone())
         });

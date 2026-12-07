@@ -11,7 +11,7 @@ use std::any::Any;
 
 use egui::{Align, Layout, RichText, Stroke, Ui, ViewportBuilder, vec2};
 use quickbyte_core::enums::DownloadStatus;
-use quickbyte_core::helpers::byte_formatter::format_bytes;
+use quickbyte_core::helpers::byte_formatter::{format_bytes, format_eta};
 use quickbyte_core::helpers::file_checksum::ChecksumResult;
 use uuid::Uuid;
 
@@ -40,7 +40,7 @@ impl AppWindow for CompleteWindow {
     fn builder(&self, vm: &ViewModel) -> ViewportBuilder {
         ViewportBuilder::default()
             .with_title(self.title(vm))
-            .with_inner_size(vec2(460.0, 246.0))
+            .with_inner_size(vec2(460.0, 268.0))
             .with_resizable(false)
             .with_maximize_button(false)
     }
@@ -129,13 +129,13 @@ impl AppWindow for CompleteWindow {
                                     let caption = |ui: &mut Ui, t: &str| {
                                         controls::field(
                                             ui,
-                                            62.0,
+                                            86.0,
                                             RichText::new(t)
                                                 .font(theme::small())
                                                 .color(p.text_muted),
                                         );
                                     };
-                                    let width = (ui.available_width() - 72.0).max(200.0);
+                                    let width = (ui.available_width() - 96.0).max(200.0);
                                     caption(ui, "File:");
                                     controls::field(
                                         ui,
@@ -151,6 +151,21 @@ impl AppWindow for CompleteWindow {
                                         RichText::new(format_bytes(item.total_bytes)).color(p.text),
                                     );
                                     ui.end_row();
+                                    // Older downloads finished before the counter existed.
+                                    if item.download_time.ticks() > 0 {
+                                        caption(ui, "Downloaded In:");
+                                        controls::field(
+                                            ui,
+                                            width,
+                                            RichText::new(if item.download_time.total_seconds() < 1.0 {
+                                                "under 1s".to_string()
+                                            } else {
+                                                format_eta(Some(item.download_time))
+                                            })
+                                            .color(p.text),
+                                        );
+                                        ui.end_row();
+                                    }
                                     caption(ui, "Saved to:");
                                     controls::field(
                                         ui,

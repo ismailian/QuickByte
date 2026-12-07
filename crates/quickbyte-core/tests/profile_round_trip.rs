@@ -12,7 +12,7 @@ use serde_json::Value;
 /// adds them with their defaults; anything else new in the file is a failure.
 /// (A key that is missing on one side and `null` on the other is no difference
 /// at all: both builds read the two the same.)
-const ADDED_BY_THIS_BUILD: [&str; 3] = ["VirusTotalMaxUploadMegabytes", "VirusTotalMaliciousAction", "VirusTotalSuspiciousAction"];
+const ADDED_BY_THIS_BUILD: [&str; 4] = ["VirusTotalMaxUploadMegabytes", "VirusTotalMaliciousAction", "VirusTotalSuspiciousAction", "DownloadTime"];
 
 /// Re-encrypting a password yields a different ciphertext every time, so a
 /// protected value is compared by whether it is present, not by its bytes.

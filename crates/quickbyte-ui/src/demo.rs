@@ -563,6 +563,10 @@ impl DemoDownloads {
                             let old = item.status;
                             item.status = DownloadStatus::Completed;
                             item.completed_at = Some(DateTimeOffset::now());
+                            // The toy engine keeps no clock; size over nominal speed is close enough.
+                            item.download_time = TimeSpan::from_secs_f64(
+                                item.total_bytes as f64 / sim.speeds.iter().sum::<f64>().max(1.0),
+                            );
                             item.estimated_time_remaining = None;
                             sim.connections.clear();
                             events.push(status_event(item, old));
